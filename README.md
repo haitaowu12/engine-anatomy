@@ -51,6 +51,8 @@ Choose **Anatomy**, **Shafts & drive**, **Gas · heat · work**, **Control diagr
 
 **Walkthroughs** explain compression, combustion, independent spools, fuel, oil, conceptual starting/shutdown and architecture-specific pitch/freewheel relationships. Conceptual starting and shutdown do not run an invented numerical start/stop model. **Experiments** retain the tested demand, limiting and accessory-load transients with live causal explanations and traces. **Compare architectures** presents matched questions plus original diagrams for axial/centrifugal compression, forward/reverse flow and direct/geared fan alternatives.
 
+Experiments also offer an optional **Predict · observe · explain** sequence. Choose a prediction, then **Run the trial** or **Inspect 30 s without animation**. Both use the same engine state; the animated trial pauses at the checkpoint. The readings compare actual speed and, for the turboprop, actual torque with their separate targets. **Resume** continues free inspection; **Try another prediction** resets the attempt. A limiting turboprop trial illustrates why normal propeller speed does not prove the engine is supplying the requested torque. See the [learning update and validation scope](docs/visualize-learning-2026-12-05.md).
+
 ## Rendering and accessibility
 
 The experimental physical renderer uses warm paper, flat material tones and inked silhouettes. It draws the existing authored engine and aircraft geometry, including its selectable components, cutaways and reversible inspection transforms. No downloaded CAD, manufacturer imagery or environment map is required.

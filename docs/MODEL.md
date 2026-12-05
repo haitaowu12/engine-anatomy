@@ -10,6 +10,8 @@ All numerical integration uses an explicit **1/120 s** fixed step and an elapsed
 
 The explanatory sequence uses trial time markers to direct attention to causal stages. Its current numerical readouts always come from the running state. Clicking a stage locates its component; it does not rewind time or imply that a different state has been restored.
 
+The optional prediction sequence pauses a guided trial at 30 simulated seconds. The motion-free checkpoint advances the same fixed-step runner to that time, so geometry, controller readings and learner feedback use the same observation. Target bands are less than one percentage point in normalized speed and less than 2 N·m in turboprop torque error. The feedback is about that observation, not a universal engine-performance criterion. After Resume, the panel reports the current observation without grading the earlier 30-second forecast. Changing the architecture, scenario or numerical inputs clears the attempt. `src/trial-prediction.js` owns this assessment and does not alter the plant equations.
+
 ## Common thermodynamic assumptions
 
 - Constant `cp = 1005 J/(kg K)`, `gamma = 1.4`, fuel heating value `43 MJ/kg`, combustion efficiency `0.98`.
