@@ -4,10 +4,15 @@ import {readFileSync} from 'node:fs';
 import {buildManifest,SOURCES} from '../src/manifest.js';
 import {ancestors} from '../src/anatomy.js';
 import {learningPaths} from '../src/learning.js';
-import {resolveLesson,inspectionPresentation} from '../src/learning-state.js';
+import {resolveLesson,resetLearning,inspectionPresentation} from '../src/learning-state.js';
 import {transitionInspection} from '../src/inspection.js';
-import {interfaceRoute} from '../src/installation.js';
+import {interfaceRoute,isPhysicalNode} from '../src/installation.js';
 import {diagramNodeIds} from '../src/system-diagram.js';
+import {LEARNING_AREAS,lessonPlan,lessonEvidence,compareLesson,STUDY_LINKS} from '../src/learning-workspace.js';
+import {contextualStudyHref} from '../src/study-navigation.js';
+import {H175_COMPONENTS} from '../src/h175-state.js';
+import {createPlantRunner,plantDefaults,observePlant} from '../src/plants.js';
+import {scenarios} from '../src/lessons.js';
 
 // Execute the shipping state transitions and event handlers. The fixture only
 // replaces DOM painting, renderer calls and browser history; it does not copy
@@ -26,7 +31,7 @@ function createBrowser(){
  const entries=[location.href];
  class Element extends EventTarget{
   constructor(id='',dataset={}){super();this.id=id;this.dataset=dataset;this.hidden=false;this.disabled=false;this.checked=false;this.open=false;this.value='';this.children=[];this.attributes=new Map();this.style={};this.classList={contains:()=>false};this.textContent='';this.innerHTML='';}
-  set innerHTML(value){this._html=value;this.children=[];for(const match of value.matchAll(/<button\b[^>]*data-lesson-step="(\d+)"[^>]*>([\s\S]*?)<\/button>/g)){const child=new Element('',{lessonStep:match[1]});child.textContent=match[2].replace(/<[^>]*>/g,'');child.parentElement=this;this.children.push(child);}}
+  set innerHTML(value){this._html=value;this.children=[];for(const match of value.matchAll(/\bid="([^"]+)"/g))if(!nodes.has(match[1]))nodes.set(match[1],new Element(match[1]));for(const match of value.matchAll(/<button\b[^>]*data-lesson-step="(\d+)"[^>]*>([\s\S]*?)<\/button>/g)){const child=new Element('',{lessonStep:match[1]});child.textContent=match[2].replace(/<[^>]*>/g,'');child.parentElement=this;this.children.push(child);}}
   get innerHTML(){return this._html;}
   querySelectorAll(selector){assert.equal(selector,'[data-lesson-step]');return this.children.filter(child=>child.dataset.lessonStep!==undefined);}
   closest(selector){return selector==='[data-lesson-step]'&&this.dataset.lessonStep!==undefined?this:null;}
@@ -47,6 +52,7 @@ function createBrowser(){
  const tabs=['component','walkthrough','experiment'].map(study=>new Element('',{study}));
  const overlays=['anatomy','shafts','gas','control','services'].map(overlay=>new Element('',{overlay}));
  const presets=['installed','section','aircraft'].map(preset=>new Element('',{preset}));
+ const kinds=['helicopter','turboprop','turbofan'].map(kind=>new Element('',{kind}));
  const classes=Object.fromEntries(['.part-actions','.camera-tools','.trial-jump'].map(name=>[name,new Element()]));
  byId('guided-trial').append(byId('trial-controls'));
  byId('guided-trial').append(byId('causal-chain'));
@@ -57,7 +63,7 @@ function createBrowser(){
   activeElement:null,
   querySelector(selector){assert.ok(classes[selector],`Unexpected DOM query: ${selector}`);return classes[selector];},
   querySelectorAll(selector){
-   const lists={'[data-study]':tabs,'button[data-overlay]':overlays,'[data-preset]':presets,'.tree-node':[]};
+   const lists={'[data-study]':tabs,'button[data-overlay]':overlays,'[data-preset]':presets,'[data-kind]':kinds,'.tree-node':[]};
    assert.ok(Object.hasOwn(lists,selector),`Unexpected DOM list: ${selector}`);return lists[selector];
   }
  });
@@ -74,33 +80,37 @@ const implementation=[
  block('const typeColor=','function treeHTML('),
  block('function select(','const physicalLensHelp='),
  block('const physicalLensHelp=','const aircraftReferences='),
+ block('function buildArchitecture()','function syncControls()'),
+ block('function changeKind(',"for(const b of document.querySelectorAll('[data-kind]'))"),
  block('function setPaused(','function resetTrial('),
  block("$('motion').addEventListener(",'for(const [id,direction]'),
  block('function inspectComponent(','function revealModel('),
  block('function positionTrialControls()','narrowQuery.addEventListener('),
  block("$('start-learning').addEventListener(",'function buildLearning('),
+ block('function buildLearning(','function showLesson('),
  block('function showLesson(','function updateRelations('),
  block("$('learning-path').addEventListener(","$('inspection-recipe').addEventListener("),
  block("document.addEventListener('visibilitychange'","$('canvas-host').addEventListener('webglcontextlost'")
 ].join('\n');
 
 function harness(kind='helicopter'){
- const dependencies={createBrowser,buildManifest,SOURCES,ancestors,learningPaths,resolveLesson,inspectionPresentation,transitionInspection,interfaceRoute,diagramNodeIds};
+ const dependencies={createBrowser,buildManifest,SOURCES,ancestors,learningPaths,resolveLesson,resetLearning,inspectionPresentation,transitionInspection,interfaceRoute,isPhysicalNode,diagramNodeIds,LEARNING_AREAS,lessonPlan,lessonEvidence,compareLesson,STUDY_LINKS,contextualStudyHref,H175_COMPONENTS,createPlantRunner,plantDefaults,observePlant,scenarios};
  return new Function(...Object.keys(dependencies),'kind',`
   const browser=createBrowser(),{window,document,narrowQuery}=browser,$=browser.byId,matchMedia=()=>browser.motionQuery;
   let clock=0;const performance={now:()=>clock};
   const location={get href(){return browser.location.href;},get search(){return browser.location.search;},get hash(){return browser.location.hash;}};
-  const manifest=buildManifest(kind),paths=learningPaths(manifest);
+  let manifest=buildManifest(kind),paths=learningPaths(manifest);
+  let runner=createPlantRunner(kind),inputs=plantDefaults(kind),sample=0,checkpointReached=false,failed=false,browserGroup='',history=[],phase=0,scenario='increase';const prediction={invalidate(){}};
   const groupNames={air:'Gas path',drive:'Shafts & loads',control:'Control & sensors',airframe:'Aircraft',service:'Services'};
   let selected=manifest.initial,overlay='anatomy',preset='installed',activity='component',learningPath='gas-path',lessonStep=0;
   let lessonPlaying=false,lastLesson=0,lessonPause=null,inspection=0,paused=false,pausedBeforeInspection=false,lastFrame=1,active=false;
   let circuit='fuel',shaftChoice='all',aircraftStyle='drawn',relationKey='',recipe='engine',userMotionPreference=false;
-  const presetCutaways={installed:true,section:true,aircraft:false};
-  const scene={select(id){this.selected=id;},setOverlay(){},setPreset(){},setCutaway(){},setCircuit(){},setEventHighlight(){},setInspection(value){this.inspection=value;}};
+  let workspacePlan=null,lessonConnectionsKey='',studyLinksKey='';
+  let presetCutaways={installed:true,section:true,aircraft:false};
+  const scene={select(id){this.selected=id;},setOverlay(){},setPreset(){},setCutaway(){},setCircuit(){},setEventHighlight(){},setInspection(value){this.inspection=value;},setRecipe(){},traceShaft(){},focus(){},load(){},setIsolated(){}};
   // Pure presentation boundaries: the production transitions still update the
   // selected component, panel elements, controls, URL and renderer selection.
-  function renderBrowser(){}function syncRepresentation(){}function updateUI(){}
-  function buildArchitecture(){throw new Error('Cross-architecture rebuild is outside this focused fixture');}
+  function renderBrowser(){}function syncRepresentation(){}function updateUI(){updateLessonWorkspace(observePlant(kind,runner.state,inputs));}function addSample(){}function treeHTML(){return '';}function syncControls(){}
   ${implementation}
   positionTrialControls();showStudyPanel('component');
   return {
@@ -108,6 +118,9 @@ function harness(kind='helicopter'){
    panel(name){browser.tabs.find(tab=>tab.dataset.study===name).click();},
    lesson(id,step=0){navigate(()=>{learningPath=id;lessonStep=step;$('learning-path').value=id;showStudyPanel('walkthrough');});},
    component:inspectComponent,inspection:setInspection,pause:setPaused,
+   connected(id){navigate(()=>locateLessonPart(id));},
+   compare(value){$('lesson-compare-kind').value=value;$('lesson-compare-kind').dispatchEvent(new Event('change'));},
+   modelInputs(values){Object.assign(inputs,values);updateUI();},
    start(){ $('start-learning').click(); },
    play(){ $('lesson-play').click(); },
    next(){ $('lesson-next').click(); },
@@ -117,7 +130,7 @@ function harness(kind='helicopter'){
    motion(reduced){$('motion').checked=reduced;$('motion').dispatchEvent(new Event('change'));},
    chooseStep(index){const button=$('lesson-step-list').children[index],event=new Event('click');button.focus();Object.defineProperty(event,'target',{value:button});$('lesson-step-list').dispatchEvent(event);return button;},
    back(){window.history.back();},
-   state(){return {kind,selected,activity,learningPath,lessonStep,lessonPlaying,lessonPause,inspection,paused,pausedBeforeInspection,preset,overlay,url:location.href};}
+   state(){return {kind,selected,activity,learningPath,lessonStep,lessonPlaying,lessonPause,inspection,paused,pausedBeforeInspection,preset,overlay,circuit,recipe,time:runner.state.t,plant:structuredClone(runner.state),url:location.href};}
   };
  `)(...Object.values(dependencies),kind);
 }
@@ -274,4 +287,87 @@ test('switching lessons releases only the conceptual pause while inspection rema
   h.inspection(0);
   assert.equal(h.state().paused,pausedBefore);assert.equal(h.element('pause').disabled,false);
  }
+});
+
+test('every shipping stage locates its declared part and circuit without losing the topic',()=>{
+ for(const kind of ['helicopter','turboprop','turbofan']){
+  const h=harness(kind),m=buildManifest(kind);
+  for(const path of learningPaths(m))for(let i=0;i<path.steps.length;i++){
+   h.lesson(path.id,i);const plan=lessonPlan(m,path,i),state=h.state();
+   assert.equal(state.selected,plan.selected,kind+'/'+path.id+'/'+i);
+   assert.equal(state.overlay,plan.lens);assert.equal(state.learningPath,path.id);
+   if(plan.circuit)assert.equal(state.circuit,plan.circuit);
+   assert.equal(h.element('lesson-source').href,plan.source.url);
+   assert.equal(h.element('lesson-observation').hidden,false);
+  }
+ }
+});
+
+test('following a shared electrical connection keeps the ignition lesson and circuit',()=>{
+ const h=harness();h.lesson('ignition',2);const source=h.element('lesson-source').href;
+ h.connected('electric.bus');assert.equal(h.state().circuit,'ignition');assert.equal(h.state().selected,'electric.bus');
+ assert.equal(h.state().activity,'walkthrough');assert.equal(h.state().learningPath,'ignition');assert.equal(h.state().lessonStep,2);
+ assert.equal(h.element('lesson-source').href,source);assert.equal(h.element('lesson-recenter').hidden,false);
+ h.element('lesson-recenter').click();assert.equal(h.state().selected,'ignition.exciter');
+});
+
+test('named assembly positions hold the selected lesson part and restore its prior pause',()=>{
+ for(const priorPause of [false,true]){
+  const h=harness();h.pause(priorPause);h.lesson('turbines',0);
+  const before=h.state();h.element('lesson-open-second').click();
+  assert.equal(h.state().selected,'turbine.vanes');assert.equal(h.state().learningPath,'turbines');
+  assert.equal(h.state().inspection,1);assert.equal(h.state().paused,true);
+  assert.equal(h.element('lesson-motion-step').disabled,true);
+  assert.deepEqual(h.state().plant,before.plant,'Opening a casing never advances the plant');
+  h.element('lesson-assembled').click();assert.equal(h.state().inspection,0);assert.equal(h.state().paused,priorPause);
+ }
+});
+
+test('the named motion step uses the actual plant and leaves a static checkpoint under reduced motion',()=>{
+ for(const kind of ['helicopter','turboprop','turbofan']){
+  const h=harness(kind),direct=createPlantRunner(kind),u={...plantDefaults(kind),accessoryW:30000};
+  h.reduce();h.lesson('accessories');h.modelInputs({accessoryW:30000});h.element('lesson-motion-step').click();
+  direct.advance(.5,u);
+  assert.deepEqual(h.state().plant,direct.state);assert.equal(h.state().paused,true);assert.equal(h.state().lessonPlaying,false);
+  assert.equal(h.element('motion').checked,true,'An explicit static step does not turn off the motion preference');
+  assert.match(h.element('lesson-action-status').textContent,/exactly 0.5 s/);
+  assert.match(h.element('lesson-evidence').innerHTML,/Lumped shaft losses/);
+ }
+});
+
+test('start and shutdown suppress all visible running observations and cannot be time-stepped',()=>{
+ for(const kind of ['helicopter','turboprop','turbofan'])for(const id of ['start','shutdown']){
+  const h=harness(kind),path=learningPaths(buildManifest(kind)).find(p=>p.id===id);
+  for(let i=0;i<path.steps.length;i++){
+   h.lesson(id,i);const before=h.state().plant;
+   assert.equal(h.element('scene-values').hidden,true);assert.equal(h.element('relation-panel').hidden,true);
+   assert.equal(h.element('lesson-motion-step').hidden,true);
+   assert.equal(h.element('workbench').dataset.observationMode,'explanatory-sequence');
+   assert.match(h.element('signal-value').textContent,/Not calculated/);
+   assert.doesNotMatch(h.element('lesson-evidence').innerHTML,/kW|g\/s|rad\/s|\d+ K|\d+%/);
+   h.element('lesson-motion-step').click();assert.deepEqual(h.state().plant,before);
+  }
+  h.panel('component');assert.equal(h.element('scene-values').hidden,false);
+ }
+});
+
+test('architecture comparison and cross-architecture Back preserve sequence pause ownership',()=>{
+ for(const priorPause of [false,true])for(const path of ['start','shutdown']){
+  const h=harness();h.pause(priorPause);h.lesson(path,2);h.compare('turboprop');
+  assert.equal(h.state().kind,'turboprop');assert.equal(h.state().learningPath,path);
+  assert.equal(h.state().paused,true);assert.equal(h.state().lessonPause,priorPause);
+  h.back();
+  assert.equal(h.state().kind,'helicopter');assert.equal(h.state().learningPath,path);assert.equal(h.state().lessonStep,2);
+  assert.equal(h.state().paused,true);assert.equal(h.state().lessonPause,priorPause);
+  h.panel('component');assert.equal(h.state().paused,priorPause);assert.equal(h.state().lessonPause,null);
+ }
+});
+
+test('architecture comparison follows the matching component and announces unavailable parts',()=>{
+ const h=harness();h.lesson('gas-path',2);h.compare('turbofan');
+ assert.equal(h.state().selected,'combustor.liner');assert.equal(h.state().lessonStep,3);assert.equal(h.state().learningPath,'gas-path');
+ h.back();assert.equal(h.state().kind,'helicopter');assert.equal(h.state().selected,'combustor.liner');
+ h.lesson('construction',5);assert.equal(h.state().selected,'reduction');h.compare('turbofan');
+ assert.equal(h.state().learningPath,'construction');assert.match(h.element('lesson-context-note').textContent,/previous part is absent/);
+ assert.equal(h.state().selected,'fuel.filter');
 });

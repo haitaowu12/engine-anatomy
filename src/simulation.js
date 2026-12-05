@@ -19,7 +19,8 @@ export function thermodynamics(s,u={}){
 export function observe(s,u){
   const th=thermodynamics(s,u), ng=s.wg/P.referenceG,np=s.wp/P.referenceP;
   const qGas=th.gTurbineW/s.wg,qCompressor=th.compressorW/s.wg;
-  const qGLoad=(P.accessoryW+(u.accessoryW??0)+P.gasLossW*ng*ng)/s.wg;
+  const accessoryPowerW=P.accessoryW+(u.accessoryW??0),gasShaftLossW=P.gasLossW*ng*ng;
+  const qGLoad=(accessoryPowerW+gasShaftLossW)/s.wg;
   const qPower=th.pTurbineW/s.wp,qLoad=u.load*800*np*np,lossQ=P.powerLossQ*np;
   const fuelCeiling=P.maxFuel*u.fuelLimit;
   // Algebraic fuel cap targets T4; actuator lag permits a short transient around that target.
@@ -31,7 +32,7 @@ export function observe(s,u){
   const capKind=cap===fuelCeiling?'Fuel ceiling':cap===tempFuel?'Temperature target':'Ng target';
   let limit='None';
   if(raw>cap+.0001) limit=capKind;
-  return {...th,ng,np,qGas,qCompressor,qGLoad,qPower,qLoad,lossQ,raw,cap,capKind,command,limit,
+  return {...th,ng,np,qGas,qCompressor,qGLoad,qPower,qLoad,lossQ,accessoryPowerW,gasShaftLossW,raw,cap,capKind,command,limit,
     outputW:qLoad*s.wp,netG:qGas-qCompressor-qGLoad,netP:qPower-qLoad-lossQ};
 }
 export function step(s,u,dt=P.step){

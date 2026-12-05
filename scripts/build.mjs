@@ -1,6 +1,8 @@
 import {mkdir,cp,rm,writeFile,readFile,readdir} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
+import {addStudyNavigation} from './study-navigation.mjs';
 await import('./catalog.mjs');
+await import('./learning-coverage.mjs');
 await rm('dist',{recursive:true,force:true});await mkdir('dist/vendor',{recursive:true});
 const hash=createHash('sha256');
 async function files(dir){const output=[];for(const entry of (await readdir(dir,{withFileTypes:true})).sort((a,b)=>a.name.localeCompare(b.name))){const path=dir+'/'+entry.name;if(entry.isDirectory())output.push(...await files(path));else if(entry.isFile())output.push(path);}return output;}
@@ -11,7 +13,7 @@ for (const page of studies) hash.update('studies/'+page+'\0').update(await readF
 const version=hash.digest('hex').slice(0,12);
 await cp('public','dist',{recursive:true});
 await mkdir('dist/studies');
-for (const page of studies) await cp('design/realistic-engine/'+page,'dist/studies/'+page);await cp('src','dist/src',{recursive:true});
+for (const page of studies) await writeFile('dist/studies/'+page,addStudyNavigation(await readFile('design/realistic-engine/'+page,'utf8'),page.replace('-study.html',''),version));await cp('src','dist/src',{recursive:true});
 for(const file of await readdir('src'))if(file.endsWith('.js')){
   const source=await readFile(`src/${file}`,'utf8');
   await writeFile(`dist/src/${file}`,source.replace(/(['"])\.\/([a-z0-9-]+\.js)\1/g,`$1./$2?v=${version}$1`));

@@ -1,3 +1,4 @@
+import {additionalLearningPaths} from './learning-workspace.js';
 // Walkthroughs share component identities with the interactive model.
 export function learningPaths(m) {
  const heli=m.kind==='helicopter', prop=m.kind==='turboprop', fan=m.kind==='turbofan';
@@ -57,7 +58,8 @@ export function learningPaths(m) {
   ...(heli?[{id:'freewheel',title:'Free turbine and freewheel: two different parts',source:'helicopter',steps:[
    ['power.rotor','The free turbine extracts gas energy','The power turbine has its own shaft, independent of the compressor spool. Hot gas transfers energy between them.'],
    ['freewheel','The freewheel releases an overrunning drive','This separate clutch lets the rotor drivetrain continue turning when it overruns the engine-side drive.'],
-   ['mast','The rotors keep a mechanical connection','In autorotation, airflow drives the main rotor and the transmission continues to drive the tail rotor. This walkthrough explains that connection; the experiment covers powered flight with the clutch engaged.']]}]:[])
+   ['mast','The rotors keep a mechanical connection','In autorotation, airflow drives the main rotor and the transmission continues to drive the tail rotor. This walkthrough explains that connection; the experiment covers powered flight with the clutch engaged.']]}]:[]),
+  ...additionalLearningPaths(m)
  ];
 }
 export const COMPARISONS=[

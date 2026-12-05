@@ -43,13 +43,14 @@ export function observePlant(kind,s,u){
    controlRole:'Shaft-torque fuel loop + separate prop speed governor',fanW:0,bypass:0};
  }
  const th=fanThermodynamics(s,u),ng=s.wg/1000,np=s.wp/500,reference=.65+.4*u.demand;
- const qGas=th.gTurbineW/s.wg,qCompressor=th.compressorW/s.wg,qGLoad=(20000+u.accessoryW+8000*ng*ng)/s.wg;
+ const accessoryPowerW=20000+u.accessoryW,gasShaftLossW=8000*ng*ng;
+ const qGas=th.gTurbineW/s.wg,qCompressor=th.compressorW/s.wg,qGLoad=(accessoryPowerW+gasShaftLossW)/s.wg;
  const qPower=th.pTurbineW/s.wp,qLoad=(th.fanW+th.lpcW)/s.wp,lossQ=10*np;
  const maxFuel=.065*u.fuelLimit,tempFuel=(1400-th.t3)*th.air*P.cp/(P.LHV*.98-(1400-th.t3)*P.cp);
  const cap=Math.min(maxFuel,tempFuel,.038+.1*(1.3-ng));
  const raw=.036+.085*(reference-np)+s.integral,command=clamp(raw,.014,cap);
  const limit=raw>cap+.0001?(cap===maxFuel?'Fuel ceiling':cap===tempFuel?'Temperature target':'N2 target'):'None';
- return {...th,kind,ng,np,qGas,qCompressor,qGLoad,qPower,qLoad,lossQ,raw,command,cap,limit,
+ return {...th,kind,ng,np,qGas,qCompressor,qGLoad,qPower,qLoad,lossQ,accessoryPowerW,gasShaftLossW,raw,command,cap,limit,
   netG:qGas-qCompressor-qGLoad,netP:qPower-qLoad-lossQ,
   alphaG:(qGas-qCompressor-qGLoad)/1.0,alphaP:(qPower-qLoad-lossQ)/5,
   outputW:th.fanW+th.lpcW,thrust:th.bypassThrust+th.coreThrust,speedReference:reference,controlled:np,controlError:reference-np,
